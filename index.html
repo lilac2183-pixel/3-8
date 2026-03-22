@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分數蛋糕店：跨裝置響應式版</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&display=swap');
+        
+        body {
+            font-family: 'Segoe UI', "Microsoft JhengHei", sans-serif;
+            background-color: #fffaf0;
+            margin: 0;
+            padding: 0;
+        }
+        
+        /* 避免手機瀏覽器滾動回彈 */
+        html, body {
+            height: 100%;
+            overflow: hidden;
+        }
+
+        .game-font {
+            font-family: 'ZCOOL KuaiLe', cursive;
+        }
+
+        .cake-container {
+            filter: drop-shadow(0 10px 15px rgba(0,0,0,0.1));
+            transition: all 0.3s ease;
+        }
+
+        .slice {
+            transition: transform 0.3s ease;
+        }
+
+        .option-btn {
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            -webkit-tap-highlight-color: transparent; /* 移除手機點擊藍框 */
+        }
+
+        .option-btn:active {
+            transform: scale(0.95);
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.1); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .correct-pop {
+            animation: pop 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .floating {
+            animation: floating 3s ease-in-out infinite;
+        }
+
+        @keyframes floating {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center sm:p-4 bg-orange-50">
+
+    <!-- 主容器：根據螢幕調整最大寬度 -->
+    <div id="app" class="w-full h-full sm:h-auto sm:max-w-xl bg-white sm:rounded-3xl shadow-2xl overflow-hidden border-0 sm:border-8 border-orange-100 relative flex flex-col">
+        
+        <!-- 頂部狀態欄：響應式高度 -->
+        <div class="bg-orange-400 p-3 sm:p-5 text-white flex justify-between items-center shrink-0">
+            <div class="flex items-center space-x-2">
+                <span class="text-xl sm:text-2xl">🍰</span>
+                <h1 class="font-bold text-base sm:text-xl tracking-wider">分數蛋糕店</h1>
+            </div>
+            <div class="bg-orange-600 px-3 py-1 rounded-full text-xs sm:text-sm font-bold">
+                題號: <span id="current-step">1</span>/10
+            </div>
+        </div>
+
+        <!-- 進度條 -->
+        <div class="w-full bg-orange-100 h-1.5 sm:h-2">
+            <div id="progress-bar" class="bg-yellow-400 h-full transition-all duration-500" style="width: 10%;"></div>
+        </div>
+
+        <!-- 遊戲主體：使用 flex-1 填滿手機空間 -->
+        <div id="game-screen" class="p-4 sm:p-8 flex-1 flex flex-col items-center justify-around">
+            
+            <div id="question-text" class="text-gray-700 text-lg sm:text-2xl font-bold text-center mb-2">
+                請問這塊蛋糕被塗色的部分是多少？
+            </div>
+
+            <!-- 蛋糕視覺區：響應式尺寸 -->
+            <div class="cake-container w-48 h-48 sm:w-72 sm:h-72 my-4 flex items-center justify-center relative">
+                <svg id="cake-svg" viewBox="0 0 100 100" class="w-full h-full transform -rotate-90">
+                    <!-- SVG 由 JS 生成 -->
+                </svg>
+                <div class="absolute -top-2 -right-2 sm:-top-4 sm:-right-4 floating text-2xl sm:text-4xl">🍓</div>
+            </div>
+
+            <!-- 選項區：小螢幕增加間距 -->
+            <div id="options-container" class="grid grid-cols-3 gap-2 sm:gap-6 w-full max-w-md">
+                <!-- 按鈕由 JS 生成 -->
+            </div>
+
+            <!-- 回饋訊息：穩定高度防止抖動 -->
+            <div id="feedback" class="mt-4 h-8 sm:h-12 flex items-center justify-center text-base sm:text-xl font-bold"></div>
+        </div>
+
+        <!-- 結算畫面 -->
+        <div id="result-screen" class="hidden p-8 flex-1 flex flex-col items-center justify-center text-center">
+            <div class="text-6xl sm:text-8xl mb-4">🏆</div>
+            <h2 class="text-3xl sm:text-4xl font-bold text-orange-600 mb-2">挑戰完成！</h2>
+            <p class="text-gray-600 mb-8 text-xl sm:text-2xl">得分：<span id="final-score" class="text-4xl sm:text-6xl text-orange-500 font-black">0</span> / 10</p>
+            <button onclick="resetGame()" class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-4 px-10 rounded-full text-xl sm:text-2xl shadow-lg transition-transform active:scale-95">
+                再玩一次
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let questions = [];
+        const totalQuestions = 10;
+
+        window.onload = () => {
+            initQuestions();
+            showQuestion();
+        };
+
+        function initQuestions() {
+            questions = [];
+            for (let i = 0; i < totalQuestions; i++) {
+                const denominator = Math.floor(Math.random() * 9) + 2; 
+                const numerator = Math.floor(Math.random() * (denominator - 1)) + 1;
+                
+                let distractors = new Set();
+                while (distractors.size < 2) {
+                    const d = Math.floor(Math.random() * 9) + 2;
+                    const n = Math.floor(Math.random() * (d - 1)) + 1;
+                    const fraction = `${n}/${d}`;
+                    if (fraction !== `${numerator}/${denominator}`) {
+                        distractors.add(fraction);
+                    }
+                }
+
+                questions.push({
+                    n: numerator,
+                    d: denominator,
+                    options: shuffleArray([`${numerator}/${denominator}`, ...Array.from(distractors)])
+                });
+            }
+        }
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function showQuestion() {
+            if (currentQuestionIndex >= totalQuestions) {
+                showResult();
+                return;
+            }
+
+            const q = questions[currentQuestionIndex];
+            document.getElementById('current-step').innerText = currentQuestionIndex + 1;
+            document.getElementById('progress-bar').style.width = ((currentQuestionIndex + 1) / totalQuestions * 100) + '%';
+            document.getElementById('feedback').innerText = '';
+
+            drawCake(q.n, q.d);
+
+            const container = document.getElementById('options-container');
+            container.innerHTML = '';
+            q.options.forEach(opt => {
+                const parts = opt.split('/');
+                const btn = document.createElement('button');
+                // 增加響應式內距與字體大小
+                btn.className = "option-btn flex flex-col items-center justify-center bg-white border-2 sm:border-4 border-orange-200 hover:border-orange-400 rounded-xl sm:rounded-2xl p-3 sm:p-5 text-xl sm:text-3xl font-black text-orange-600 shadow-md";
+                btn.innerHTML = `
+                    <div class="flex flex-col items-center leading-none">
+                        <span>${parts[0]}</span>
+                        <div class="w-6 sm:w-10 h-0.5 sm:h-1 bg-orange-600 my-1"></div>
+                        <span>${parts[1]}</span>
+                    </div>
+                `;
+                btn.onclick = () => handleAnswer(opt, btn);
+                container.appendChild(btn);
+            });
+        }
+
+        function drawCake(numerator, denominator) {
+            const svg = document.getElementById('cake-svg');
+            svg.innerHTML = '';
+            const centerX = 50, centerY = 50, radius = 45;
+
+            const baseCircle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            baseCircle.setAttribute("cx", centerX);
+            baseCircle.setAttribute("cy", centerY);
+            baseCircle.setAttribute("r", radius);
+            baseCircle.setAttribute("fill", "#F3F4F6");
+            baseCircle.setAttribute("stroke", "#E5E7EB");
+            baseCircle.setAttribute("stroke-width", "1");
+            svg.appendChild(baseCircle);
+
+            for (let i = 0; i < denominator; i++) {
+                const startAngle = (i * 360) / denominator;
+                const endAngle = ((i + 1) * 360) / denominator;
+                const pathData = getSlicePath(centerX, centerY, radius, startAngle, endAngle);
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", pathData);
+                path.setAttribute("class", "slice");
+                
+                if (i < numerator) {
+                    path.setAttribute("fill", "#fbbf24");
+                    path.setAttribute("stroke", "#d97706");
+                } else {
+                    path.setAttribute("fill", "#FEF3C7");
+                    path.setAttribute("stroke", "#FCD34D");
+                }
+                path.setAttribute("stroke-width", "0.8");
+                svg.appendChild(path);
+            }
+        }
+
+        function getSlicePath(x, y, radius, startAngle, endAngle) {
+            const start = polarToCartesian(x, y, radius, endAngle);
+            const end = polarToCartesian(x, y, radius, startAngle);
+            const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
+            return ["M", x, y, "L", start.x, start.y, "A", radius, radius, 0, largeArcFlag, 0, end.x, end.y, "Z"].join(" ");
+        }
+
+        function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
+            const angleInRadians = (angleInDegrees * Math.PI) / 180.0;
+            return {
+                x: centerX + (radius * Math.cos(angleInRadians)),
+                y: centerY + (radius * Math.sin(angleInRadians))
+            };
+        }
+
+        function handleAnswer(selected, btn) {
+            const correctStr = `${questions[currentQuestionIndex].n}/${questions[currentQuestionIndex].d}`;
+            const feedback = document.getElementById('feedback');
+            const allBtns = document.querySelectorAll('.option-btn');
+
+            allBtns.forEach(b => b.disabled = true);
+
+            if (selected === correctStr) {
+                score++;
+                btn.classList.add('bg-green-100', 'border-green-500', 'text-green-600', 'correct-pop');
+                feedback.innerText = "✨ 答對了！ ✨";
+                feedback.className = "mt-4 h-8 sm:h-12 flex items-center justify-center text-base sm:text-xl font-bold text-green-500";
+            } else {
+                btn.classList.add('bg-red-100', 'border-red-500', 'text-red-600');
+                feedback.innerText = `正確答案是 ${correctStr}`;
+                feedback.className = "mt-4 h-8 sm:h-12 flex items-center justify-center text-base sm:text-xl font-bold text-red-500";
+                
+                allBtns.forEach(b => {
+                    const btnVal = b.querySelector('span:first-child').innerText + "/" + b.querySelector('span:last-child').innerText;
+                    if (btnVal === correctStr) {
+                        b.classList.add('bg-green-50', 'border-green-400');
+                    }
+                });
+            }
+
+            setTimeout(() => {
+                currentQuestionIndex++;
+                showQuestion();
+            }, 1500);
+        }
+
+        function showResult() {
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('result-screen').classList.remove('hidden');
+            document.getElementById('final-score').innerText = score;
+        }
+
+        function resetGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+            document.getElementById('game-screen').classList.remove('hidden');
+            document.getElementById('result-screen').classList.add('hidden');
+            initQuestions();
+            showQuestion();
+        }
+    </script>
+</body>
+</html>
